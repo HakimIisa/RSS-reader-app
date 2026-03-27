@@ -29,5 +29,20 @@ export const StorageControl = {
   saveMaxCards: (max) => {
     if (typeof window === "undefined") return;
     localStorage.setItem("aura_max_cards", max.toString());
+  },
+
+  getStoredTags: () => {
+    if (typeof window === "undefined") return {};
+    try {
+      const stored = localStorage.getItem("aura_tags");
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  },
+  
+  saveStoredTags: (tags) => {
+    if (typeof window === "undefined") return;
+    localStorage.setItem("aura_tags", JSON.stringify(tags));
   }
 };
