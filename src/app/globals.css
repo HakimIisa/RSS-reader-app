@@ -511,7 +511,7 @@ a {
 /* Update story card dynamic states */
 .story-card.has-accent {
   position: relative;
-  border-color: color-mix(in srgb, var(--card-accent, var(--accent-color)) 35%, var(--border-color));
+  border-color: var(--card-accent, var(--accent-color));
 }
 
 .story-card.has-accent:hover {
@@ -534,3 +534,181 @@ a {
   white-space: nowrap;
   font-weight: 600;
 }
+
+/* Phase 3 Updates */
+.app-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* Top Nav Header */
+.top-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  background: #111318;
+  border-bottom: 1px solid var(--border-color);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--text-primary);
+}
+
+.nav-filters {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.nav-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  padding: 8px 16px;
+  border-radius: 24px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.nav-pill:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.nav-pill.active {
+  background: var(--surface-hover);
+  color: white;
+}
+
+.nav-pill.active.all { background: #3b82f6; color: white; }
+.nav-pill.unread .icon-unread { fill: #ef4444; color: #ef4444; }
+.nav-pill.active.saved { background: #eab308; color: black; }
+
+.nav-icon { display: flex; align-items: center; }
+
+.nav-badge {
+  background: rgba(255,255,255,0.1);
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+}
+
+.nav-pill.active.all .nav-badge, .nav-pill.active.saved .nav-badge {
+  background: rgba(0,0,0,0.2);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.view-toggles {
+  display: flex;
+  background: var(--surface-color);
+  border-radius: 6px;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+}
+
+.icon-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  padding: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-btn:hover { color: var(--text-primary); }
+.icon-btn.active { background: var(--accent-color); color: white; }
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-color);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nav-btn:hover { background: var(--surface-hover); border-color: var(--text-secondary); }
+
+/* StoryCard State Modifications */
+.story-card.is-read .sc-title {
+  color: var(--text-secondary);
+}
+.sc-save-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: rgba(0,0,0,0.4);
+  border: none;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: var(--transition);
+  z-index: 10;
+}
+.sc-save-btn:hover { color: white; background: rgba(0,0,0,0.6); }
+.sc-save-btn.saved { color: #eab308; }
+
+/* TagFilter UI Update */
+.tag-filter-panel {
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tf-header { font-size: 0.9rem; color: var(--text-secondary); }
+.tf-search {
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  color: white;
+  width: 100%;
+}
+.tf-search:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+.tf-expand-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 8px;
+}
+.tf-expand-btn:hover { color: white; }

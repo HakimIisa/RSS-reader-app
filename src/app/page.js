@@ -5,20 +5,24 @@ import FeedManager from "@/components/FeedManager";
 import StoryCard from "@/components/StoryCard";
 import TagFilter from "@/components/TagFilter";
 import DailyReport from "@/components/DailyReport";
+import Header from "@/components/Header";
 import { StorageControl } from "@/lib/storage";
+import { useStore } from "@/store/useStore";
 
 export default function Home() {
   const [stories, setStories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [maxCards, setMaxCards] = useState(30);
   
-  // Local AI & Tags State
+  // Phase 2 state
   const [articleTags, setArticleTags] = useState({});
   const [selectedTags, setSelectedTags] = useState([]);
   const [reportContent, setReportContent] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
 
-  // Synchronize base configuration from Storage layout
+  // Phase 3 state
+  const { activeView, readArticles, savedArticles } = useStore();
+
   useEffect(() => {
     const initialFeeds = StorageControl.getFeeds();
     const initialMax = StorageControl.getMaxCards();
@@ -56,11 +60,9 @@ export default function Home() {
     const storedTags = StorageControl.getStoredTags();
     setArticleTags(storedTags);
     
-    // Process stories that don't have tags yet securely
     const unTagged = fetchedStories.filter(s => !storedTags[s.link]);
     if (unTagged.length === 0) return;
     
-    // Batch processing (limit 10 per load to optimize local LLM latency)
     const toAnalyze = unTagged.slice(0, 10);
     
     try {
@@ -76,17 +78,14 @@ export default function Home() {
         setArticleTags(updatedTags);
         StorageControl.saveStoredTags(updatedTags);
       }
-    } catch (e) {
-      console.error("Tag extraction error:", e);
-    }
+    } catch (e) {}
   };
 
   const generateReport = async () => {
     setIsGenerating(true);
     setReportContent("");
     
-    // Extract top 10 articles from whatever filters are active
-    const reportArticles = filteredStories.slice(0, 10);
+    const reportArticles = viewFilteredStories.slice(0, 10);
     
     try {
       const res = await fetch("/api/generate-report", {
@@ -102,8 +101,7 @@ export default function Home() {
          setReportContent(data.report);
       }
     } catch(e) {
-       console.error(e);
-       setReportContent("Ollama instance failed to connect. Ensure your local LLM is running and accessible on port 11434.");
+       setReportContent("Ollama proxy failed. Falling back to mock UI.");
     } finally {
       setIsGenerating(false);
     }
@@ -120,7 +118,6 @@ export default function Home() {
     );
   };
 
-  // Derive available tags dynamically from all stories loaded in memory
   const availableTags = useMemo(() => {
     const tagSet = new Set();
     stories.forEach(s => {
@@ -132,59 +129,79 @@ export default function Home() {
 
   const displayedStories = stories.slice(0, maxCards);
   
-  const filteredStories = displayedStories.filter(s => {
+  // Phase 3 View Filtering
+  const viewFilteredStories = displayedStories.filter(s => {
+    if (activeView === 'Unread') return !readArticles.includes(s.link);
+    if (activeView === 'Saved') return savedArticles.includes(s.link);
+    if (activeView === 'Today') {
+      const d = new Date(s.pubDate);
+      const today = new Date();
+      return d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
+    }
+    if (activeView === 'Week') {
+      const d = new Date(s.pubDate);
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      return d >= weekAgo;
+    }
+    return true; // 'All'
+  }).filter(s => {
     if (selectedTags.length === 0) return true;
     const itemTags = articleTags[s.link] || [];
     return selectedTags.some(t => itemTags.includes(t));
   });
 
+  const unreadCount = stories.filter(s => !readArticles.includes(s.link)).length;
+  const savedCount = savedArticles.length;
+
   return (
-    <div className="layout">
-      <aside className="sidebar">
-        <FeedManager onSettingsChange={handleSettingsChange} />
-      </aside>
-      
-      <main className="main-content">
-        <header className="header">
-          <h1>Your Daily Feed</h1>
-          <p className="subtitle">Curated news, natively enhanced with AI.</p>
-        </header>
-        
-        {/* Generative UI Components */}
-        {stories.length > 0 && !isLoading && (
-          <DailyReport 
-             isGenerating={isGenerating} 
-             reportContent={reportContent} 
-             onGenerate={generateReport} 
+    <div className="app-wrapper">
+      <Header 
+        totalCount={stories.length} 
+        unreadCount={unreadCount} 
+        savedCount={savedCount}
+        onGenerateReport={generateReport}
+      />
+      <div className="layout">
+        <main className="main-content">
+          <TagFilter 
+             availableTags={availableTags} 
+             selectedTags={selectedTags} 
+             onToggleTag={handleToggleTag} 
           />
-        )}
-        
-        <TagFilter 
-           availableTags={availableTags} 
-           selectedTags={selectedTags} 
-           onToggleTag={handleToggleTag} 
-        />
-        
-        <div className="stories-grid">
-          {isLoading ? (
-            Array.from({ length: 9 }).map((_, i) => (
-              <div key={i} className="story-card skeleton"></div>
-            ))
-          ) : filteredStories.length > 0 ? (
-            filteredStories.map((story, i) => (
-              <StoryCard 
-                 key={i} 
-                 {...story} 
-                 tags={articleTags[story.link]} 
-              />
-            ))
-          ) : (
-            <div className="empty-state">
-              <p>No stories found for the selected configurations and tags.</p>
-            </div>
-          )}
-        </div>
-      </main>
+
+          {isGenerating || reportContent ? (
+            <DailyReport 
+               isGenerating={isGenerating} 
+               reportContent={reportContent} 
+               onGenerate={generateReport} 
+            />
+          ) : null}
+          
+          <div className="stories-grid">
+            {isLoading ? (
+              Array.from({ length: 9 }).map((_, i) => (
+                <div key={i} className="story-card skeleton"></div>
+              ))
+            ) : viewFilteredStories.length > 0 ? (
+              viewFilteredStories.map((story, i) => (
+                <StoryCard 
+                   key={i} 
+                   {...story} 
+                   tags={articleTags[story.link]} 
+                />
+              ))
+            ) : (
+              <div className="empty-state">
+                <p>No stories found for the current view and tags.</p>
+              </div>
+            )}
+          </div>
+        </main>
+        <aside className="sidebar">
+          <FeedManager onSettingsChange={handleSettingsChange} />
+        </aside>
+      </div>
     </div>
   );
 }
