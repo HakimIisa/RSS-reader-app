@@ -2,43 +2,61 @@
 import { useState, useEffect } from "react";
 import { StorageControl } from "@/lib/storage";
 
-export default function FeedManager({ onSettingsChange }) {
-  const [feeds, setFeeds] = useState([]);
+export default function FeedManager({ onSettingsChange, initialFeeds = [] }) {
+  const [feeds, setFeeds] = useState(initialFeeds);
   const [maxCards, setMaxCards] = useState(30);
   const [newUrl, setNewUrl] = useState("");
 
   useEffect(() => {
-    setFeeds(StorageControl.getFeeds());
     setMaxCards(StorageControl.getMaxCards());
   }, []);
 
-  const handleAdd = (e) => {
+  // Sync if parent reloads feed list from server
+  useEffect(() => {
+    setFeeds(initialFeeds);
+  }, [initialFeeds]);
+
+  const handleAdd = async (e) => {
     e.preventDefault();
     if (!newUrl) return;
-    
+
     try {
       new URL(newUrl);
     } catch {
       alert("Please enter a valid URL (starting with http:// or https://)");
       return;
     }
-    
+
     if (feeds.includes(newUrl)) {
       setNewUrl("");
       return;
     }
-    
-    const updated = [...feeds, newUrl];
-    setFeeds(updated);
-    StorageControl.saveFeeds(updated);
-    setNewUrl("");
-    onSettingsChange(updated, maxCards);
+
+    const res = await fetch('/api/user/feeds', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ feedUrl: newUrl }),
+    });
+
+    if (res.ok) {
+      const updated = [...feeds, newUrl];
+      setFeeds(updated);
+      setNewUrl("");
+      onSettingsChange(updated, maxCards);
+    } else {
+      const err = await res.json();
+      alert(err.error || "Failed to add feed.");
+    }
   };
 
-  const handleRemove = (url) => {
-    const updated = feeds.filter(f => f !== url);
+  const handleRemove = async (url) => {
+    await fetch('/api/user/feeds', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ feedUrl: url }),
+    });
+    const updated = feeds.filter((f) => f !== url);
     setFeeds(updated);
-    StorageControl.saveFeeds(updated);
     onSettingsChange(updated, maxCards);
   };
 
@@ -59,8 +77,8 @@ export default function FeedManager({ onSettingsChange }) {
       <div className="fm-section">
         <h3>Sources</h3>
         <form onSubmit={handleAdd} className="fm-form">
-          <input 
-            type="url" 
+          <input
+            type="url"
             placeholder="https://test.com/rss"
             value={newUrl}
             onChange={(e) => setNewUrl(e.target.value)}
@@ -84,12 +102,12 @@ export default function FeedManager({ onSettingsChange }) {
       <div className="fm-section">
         <h3>Display Limit</h3>
         <div className="fm-slider-container">
-          <input 
-            type="range" 
-            min="10" 
-            max="100" 
-            step="10" 
-            value={maxCards} 
+          <input
+            type="range"
+            min="10"
+            max="100"
+            step="10"
+            value={maxCards}
             onChange={handleMaxCardsChange}
             className="fm-slider"
           />

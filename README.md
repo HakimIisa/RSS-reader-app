@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
+  <h1>Aura | Modern Local-First RSS Reader</h1>
+  <p>A privacy-focused, AI-empowered RSS reader keeping your data safe and local.</p>
+</div>
 
-## Getting Started
+![Dashboard Screenshot](/screenshots/dashboard.png)
 
-First, run the development server:
+## ✨ Overview
 
+Aura is a state-of-the-art RSS reader designed for power users who care about privacy. Built on Next.js 15, it leverages local LLMs (via Ollama) to automatically tag and summarize your news feeds without ever sending your reading habits to a cloud provider. Data is persisted entirely locally using SQLite and Drizzle ORM, with a closed-system authentication loop powered by Better Auth.
+
+## 🚀 Features
+
+- **Local AI Intelligence**: Automated article tagging and daily briefings powered by your local Ollama instance.
+- **Zero Cloud Dependencies**: All data (feeds, saved articles, sessions, and AI tags) is securely stored locally in an incredibly fast SQLite database (`aura.db`).
+- **Secure Private Authentication**: Closed-system authentication. Admin-only user provisioning keeps your instance strictly private.
+- **Blazing Fast UI**: Built on the Next.js App Router with Zustand for optimistic UI updates. Reading stats and bookmarking feel instantaneous.
+- **Dynamic Feed Management**: Subscribe to any standard RSS feed and instantly view parsed content in a beautiful masonry or grid layout.
+
+---
+
+## 📸 Screenshots
+
+### The Dashboard
+![Dashboard](/screenshots/dashboard.png)
+*The main dashboard featuring a dark, glassmorphic UI, active filtered views, and AI-generated tags.*
+
+### Feed Management
+![Feed Management](/screenshots/feed-management.png)
+*Manage your RSS sources cleanly from the settings panel.*
+
+### Secure Login
+![Login Screen](/screenshots/login.png)
+*A sleek, secure entry point for authorized users.*
+
+---
+
+## 💻 Tech Stack
+
+- **Framework:** Next.js (App Router)
+- **Database:** SQLite (`better-sqlite3`)
+- **ORM:** Drizzle ORM
+- **Authentication:** Better Auth (Closed Registration / Admin Plugin)
+- **State Management:** Zustand
+- **AI Integration:** Local Ollama API
+
+---
+
+## 🛠️ Getting Started
+
+### Prerequisites
+- Node.js 18+
+- [Ollama](https://ollama.ai/) installed locally and running in the background.
+
+### Installation
+
+1. Clone the repository and install dependencies:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. Set up your environment variables by copying `.env.example` to `.env.local`:
+```bash
+BETTER_AUTH_SECRET=your_super_secret_key_here
+BETTER_AUTH_URL=http://localhost:3000
+```
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+3. Generate the Next.js build and database schema:
+```bash
+npx drizzle-kit push
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+4. Provision your initial admin user:
+*(Note: Public sign-up is disabled for security. You must seed the account).*
+```bash
+npx tsx src/db/seed.js
+```
+*(Optionally customize via `SEED_EMAIL` and `SEED_PASSWORD` env vars).*
 
-## Learn More
+5. Start the development server:
+```bash
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+6. Open [http://localhost:3000](http://localhost:3000) and sign in!

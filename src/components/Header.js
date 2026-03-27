@@ -2,6 +2,7 @@
 
 import { useStore } from "@/store/useStore";
 import { Calendar, Circle, Star, LayoutGrid, List, Sparkles, FileText, Settings, Rss } from "lucide-react";
+import AuthButton from "@/components/AuthButton.js";
 
 export default function Header({ totalCount, unreadCount, savedCount, onGenerateReport }) {
   const { activeView, setActiveView } = useStore();
@@ -49,6 +50,7 @@ export default function Header({ totalCount, unreadCount, savedCount, onGenerate
         <button className="icon-btn">
           <Settings size={18} />
         </button>
+        <AuthButton />
       </div>
     </header>
   );

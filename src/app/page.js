@@ -10,39 +10,89 @@ import { StorageControl } from "@/lib/storage";
 import { useStore } from "@/store/useStore";
 
 export default function Home() {
+  const [feedUrls, setFeedUrls] = useState([]); // server-authoritative feed list
   const [stories, setStories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [maxCards, setMaxCards] = useState(30);
-  
-  // Phase 2 state
+
   const [articleTags, setArticleTags] = useState({});
   const [selectedTags, setSelectedTags] = useState([]);
   const [reportContent, setReportContent] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
 
-  // Phase 3 state
-  const { activeView, readArticles, savedArticles } = useStore();
+  const { activeView, readArticles, savedArticles, hydrateSaved, toggleSaved } = useStore();
 
+  // ── On mount: load feeds + saved articles from server, migrate localStorage ──
   useEffect(() => {
-    const initialFeeds = StorageControl.getFeeds();
     const initialMax = StorageControl.getMaxCards();
     setMaxCards(initialMax);
-    fetchFeeds(initialFeeds);
+
+    async function init() {
+      // 1. Migrate savedArticles from localStorage to DB (first login only)
+      await migrateSavedArticles();
+
+      // 2. Load user's feeds from server
+      const feedRes = await fetch('/api/user/feeds');
+      const feedData = feedRes.ok ? await feedRes.json() : { feeds: [] };
+      const serverFeeds = feedData.feeds || [];
+      setFeedUrls(serverFeeds);
+
+      // 3. Hydrate saved articles into Zustand from server
+      const savedRes = await fetch('/api/user/saved');
+      const savedData = savedRes.ok ? await savedRes.json() : { saved: [] };
+      const serverSavedUrls = (savedData.saved || []).map((a) => a.articleUrl);
+      hydrateSaved(serverSavedUrls);
+
+      // 4. Fetch RSS stories
+      if (serverFeeds.length > 0) {
+        await fetchFeeds(serverFeeds);
+      } else {
+        setIsLoading(false);
+      }
+    }
+
+    init();
   }, []);
 
-  const fetchFeeds = async (feedUrls) => {
+  // ── Migrate savedArticles from localStorage to DB (runs once on first login) ──
+  async function migrateSavedArticles() {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = localStorage.getItem('aura-global-storage');
+      if (!stored) return;
+      const parsed = JSON.parse(stored);
+      const localSaved = parsed?.state?.savedArticles;
+      if (!localSaved || localSaved.length === 0) return;
+
+      // Bulk-POST to server
+      await fetch('/api/user/saved', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          articles: localSaved.map((url) => ({ articleUrl: url })),
+        }),
+      });
+
+      // Clear only savedArticles from the persisted state
+      parsed.state.savedArticles = [];
+      localStorage.setItem('aura-global-storage', JSON.stringify(parsed));
+    } catch {
+      // Non-critical: migration failure is silent
+    }
+  }
+
+  const fetchFeeds = async (urls) => {
     setIsLoading(true);
-    if (!feedUrls || feedUrls.length === 0) {
+    if (!urls || urls.length === 0) {
       setStories([]);
       setIsLoading(false);
       return;
     }
-    
     try {
       const res = await fetch("/api/feeds", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feeds: feedUrls }),
+        body: JSON.stringify({ feeds: urls }),
       });
       const data = await res.json();
       if (data.items) {
@@ -57,14 +107,10 @@ export default function Home() {
   };
 
   const analyzeTags = async (fetchedStories) => {
-    const storedTags = StorageControl.getStoredTags();
-    setArticleTags(storedTags);
-    
-    const unTagged = fetchedStories.filter(s => !storedTags[s.link]);
+    const unTagged = fetchedStories.filter((s) => !articleTags[s.link]);
     if (unTagged.length === 0) return;
-    
+
     const toAnalyze = unTagged.slice(0, 10);
-    
     try {
       const res = await fetch("/api/analyze-tags", {
         method: "POST",
@@ -72,36 +118,28 @@ export default function Home() {
         body: JSON.stringify({ articles: toAnalyze }),
       });
       const data = await res.json();
-      
       if (data.tagsMapping) {
-        const updatedTags = { ...storedTags, ...data.tagsMapping };
-        setArticleTags(updatedTags);
-        StorageControl.saveStoredTags(updatedTags);
+        setArticleTags((prev) => ({ ...prev, ...data.tagsMapping }));
       }
-    } catch (e) {}
+    } catch {
+      // Non-critical
+    }
   };
 
   const generateReport = async () => {
     setIsGenerating(true);
     setReportContent("");
-    
     const reportArticles = viewFilteredStories.slice(0, 10);
-    
     try {
       const res = await fetch("/api/generate-report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          articles: reportArticles,
-          tags: selectedTags 
-        }),
+        body: JSON.stringify({ articles: reportArticles, tags: selectedTags }),
       });
       const data = await res.json();
-      if (data.report) {
-         setReportContent(data.report);
-      }
-    } catch(e) {
-       setReportContent("Ollama proxy failed. Falling back to mock UI.");
+      if (data.report) setReportContent(data.report);
+    } catch {
+      setReportContent("Ollama proxy failed. Falling back to mock UI.");
     } finally {
       setIsGenerating(false);
     }
@@ -109,75 +147,98 @@ export default function Home() {
 
   const handleSettingsChange = (newFeeds, newMax) => {
     setMaxCards(newMax);
+    setFeedUrls(newFeeds);
     fetchFeeds(newFeeds);
   };
-  
+
+  // Optimistic saved toggle: update Zustand immediately, sync to server in background
+  const handleToggleSaved = (story) => {
+    toggleSaved(story.link);
+    fetch('/api/user/saved', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        articleUrl: story.link,
+        articleTitle: story.title,
+        articleSource: story.source,
+      }),
+    }).catch(() => {
+      // If server sync fails, revert the optimistic update
+      toggleSaved(story.link);
+    });
+  };
+
   const handleToggleTag = (tag) => {
-    setSelectedTags(prev => 
-      prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
     );
   };
 
   const availableTags = useMemo(() => {
     const tagSet = new Set();
-    stories.forEach(s => {
+    stories.forEach((s) => {
       const tags = articleTags[s.link] || [];
-      tags.forEach(t => tagSet.add(t));
+      tags.forEach((t) => tagSet.add(t));
     });
     return Array.from(tagSet).sort();
   }, [stories, articleTags]);
 
   const displayedStories = stories.slice(0, maxCards);
-  
-  // Phase 3 View Filtering
-  const viewFilteredStories = displayedStories.filter(s => {
-    if (activeView === 'Unread') return !readArticles.includes(s.link);
-    if (activeView === 'Saved') return savedArticles.includes(s.link);
-    if (activeView === 'Today') {
-      const d = new Date(s.pubDate);
-      const today = new Date();
-      return d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
-    }
-    if (activeView === 'Week') {
-      const d = new Date(s.pubDate);
-      const weekAgo = new Date();
-      weekAgo.setDate(weekAgo.getDate() - 7);
-      return d >= weekAgo;
-    }
-    return true; // 'All'
-  }).filter(s => {
-    if (selectedTags.length === 0) return true;
-    const itemTags = articleTags[s.link] || [];
-    return selectedTags.some(t => itemTags.includes(t));
-  });
 
-  const unreadCount = stories.filter(s => !readArticles.includes(s.link)).length;
+  const viewFilteredStories = displayedStories
+    .filter((s) => {
+      if (activeView === 'Unread') return !readArticles.includes(s.link);
+      if (activeView === 'Saved') return savedArticles.includes(s.link);
+      if (activeView === 'Today') {
+        const d = new Date(s.pubDate);
+        const today = new Date();
+        return (
+          d.getDate() === today.getDate() &&
+          d.getMonth() === today.getMonth() &&
+          d.getFullYear() === today.getFullYear()
+        );
+      }
+      if (activeView === 'Week') {
+        const d = new Date(s.pubDate);
+        const weekAgo = new Date();
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        return d >= weekAgo;
+      }
+      return true;
+    })
+    .filter((s) => {
+      if (selectedTags.length === 0) return true;
+      const itemTags = articleTags[s.link] || [];
+      return selectedTags.some((t) => itemTags.includes(t));
+    });
+
+  const unreadCount = stories.filter((s) => !readArticles.includes(s.link)).length;
   const savedCount = savedArticles.length;
 
   return (
     <div className="app-wrapper">
-      <Header 
-        totalCount={stories.length} 
-        unreadCount={unreadCount} 
+      <Header
+        totalCount={stories.length}
+        unreadCount={unreadCount}
         savedCount={savedCount}
         onGenerateReport={generateReport}
       />
       <div className="layout">
         <main className="main-content">
-          <TagFilter 
-             availableTags={availableTags} 
-             selectedTags={selectedTags} 
-             onToggleTag={handleToggleTag} 
+          <TagFilter
+            availableTags={availableTags}
+            selectedTags={selectedTags}
+            onToggleTag={handleToggleTag}
           />
 
           {isGenerating || reportContent ? (
-            <DailyReport 
-               isGenerating={isGenerating} 
-               reportContent={reportContent} 
-               onGenerate={generateReport} 
+            <DailyReport
+              isGenerating={isGenerating}
+              reportContent={reportContent}
+              onGenerate={generateReport}
             />
           ) : null}
-          
+
           <div className="stories-grid">
             {isLoading ? (
               Array.from({ length: 9 }).map((_, i) => (
@@ -185,10 +246,11 @@ export default function Home() {
               ))
             ) : viewFilteredStories.length > 0 ? (
               viewFilteredStories.map((story, i) => (
-                <StoryCard 
-                   key={i} 
-                   {...story} 
-                   tags={articleTags[story.link]} 
+                <StoryCard
+                  key={i}
+                  {...story}
+                  tags={articleTags[story.link]}
+                  onToggleSaved={() => handleToggleSaved(story)}
                 />
               ))
             ) : (
@@ -199,7 +261,10 @@ export default function Home() {
           </div>
         </main>
         <aside className="sidebar">
-          <FeedManager onSettingsChange={handleSettingsChange} />
+          <FeedManager
+            initialFeeds={feedUrls}
+            onSettingsChange={handleSettingsChange}
+          />
         </aside>
       </div>
     </div>
