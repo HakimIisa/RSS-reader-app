@@ -1,64 +1,80 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import { useEffect, useState } from "react";
+import FeedManager from "@/components/FeedManager";
+import StoryCard from "@/components/StoryCard";
+import { StorageControl } from "@/lib/storage";
 
 export default function Home() {
+  const [stories, setStories] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [maxCards, setMaxCards] = useState(30);
+
+  const fetchFeeds = async (feedUrls) => {
+    setIsLoading(true);
+    if (!feedUrls || feedUrls.length === 0) {
+      setStories([]);
+      setIsLoading(false);
+      return;
+    }
+    
+    try {
+      const res = await fetch("/api/feeds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ feeds: feedUrls }),
+      });
+      const data = await res.json();
+      if (data.items) {
+        setStories(data.items);
+      }
+    } catch (err) {
+      console.error("Failed to fetch feeds:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const initialFeeds = StorageControl.getFeeds();
+    const initialMax = StorageControl.getMaxCards();
+    setMaxCards(initialMax);
+    fetchFeeds(initialFeeds);
+  }, []);
+
+  const handleSettingsChange = (newFeeds, newMax) => {
+    setMaxCards(newMax);
+    fetchFeeds(newFeeds);
+  };
+
+  const displayedStories = stories.slice(0, maxCards);
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.js file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+    <div className="layout">
+      <aside className="sidebar">
+        <FeedManager onSettingsChange={handleSettingsChange} />
+      </aside>
+      
+      <main className="main-content">
+        <header className="header">
+          <h1>Your Daily Feed</h1>
+          <p className="subtitle">Curated news, perfectly minimal.</p>
+        </header>
+        
+        <div className="stories-grid">
+          {isLoading ? (
+            Array.from({ length: 9 }).map((_, i) => (
+              <div key={i} className="story-card skeleton"></div>
+            ))
+          ) : displayedStories.length > 0 ? (
+            displayedStories.map((story, i) => (
+              <StoryCard key={i} {...story} />
+            ))
+          ) : (
+            <div className="empty-state">
+              <p>No feeds active or no news fetched. Use the sidebar to add your favorite sources.</p>
+            </div>
+          )}
         </div>
       </main>
     </div>
